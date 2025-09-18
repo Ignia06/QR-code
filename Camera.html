@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Security Study</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f9fafb;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .container {
+            background: white;
+            border-radius: 0.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            padding: 2rem;
+            max-width: 28rem;
+            width: 100%;
+            text-align: left;
+        }
+
+        .container.center {
+            text-align: center;
+        }
+
+        .camera-container {
+            background: #111827;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .camera-box {
+            background: white;
+            border-radius: 0.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            padding: 1.5rem;
+            max-width: 28rem;
+            width: 100%;
+        }
+
+        h2 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: #111827;
+        }
+
+        p {
+            color: #374151;
+            margin-bottom: 1.5rem;
+            line-height: 1.5;
+        }
+
+        .button-row {
+            display: flex;
+            gap: 0.75rem;
+        }
+
+        .button-col {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        button {
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        .btn-primary {
+            background-color: #2563eb;
+            color: white;
+            flex: 1;
+        }
+
+        .btn-primary:hover {
+            background-color: #1d4ed8;
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-success {
+            background-color: #059669;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background-color: #047857;
+        }
+
+        .btn-secondary {
+            background-color: #d1d5db;
+            color: #374151;
+            flex: 1;
+        }
+
+        .btn-secondary:hover {
+            background-color: #9ca3af;
+        }
+
+        .video-container {
+            position: relative;
+            margin-bottom: 1rem;
+        }
+
+        video {
+            width: 100%;
+            border-radius: 0.5rem;
+            transform: scaleX(-1);
+        }
+
+        .status {
+            font-size: 0.875rem;
+            color: #6b7280;
+        }
+
+        .status p {
+            margin-bottom: 0.25rem;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        @media (max-width: 640px) {
+            .container {
+                padding: 1.5rem;
+            }
+            
+            .button-row {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- Cookie Consent Step -->
+        <div id="cookie-step" class="container">
+            <h2>Cookie Consent</h2>
+            <p>This site is part of a controlled security study. We use cookies to record if you scanned this QR code. Do you accept cookies?</p>
+            <div class="button-row">
+                <button class="btn-primary" onclick="acceptCookies()">Accept Cookies</button>
+                <button class="btn-secondary" onclick="rejectCookies()">Reject</button>
+            </div>
+        </div>
+
+        <!-- Photo Consent Step -->
+        <div id="photo-step" class="container hidden">
+            <h2>Photo Consent</h2>
+            <p>We want to take a single photo as part of this awareness study. The photo will be stored anonymously, will only be used for aggregate analysis, and will be deleted after 30 days. You may refuse — nothing will happen if you decline. Do you consent to have your photo taken?</p>
+            <div class="button-col">
+                <button class="btn-success" onclick="consentPhoto()">I Consent & Proceed to Camera</button>
+                <button class="btn-secondary" onclick="declinePhoto()">No, I Decline</button>
+            </div>
+        </div>
+
+        <!-- Camera Step -->
+        <div id="camera-step" class="camera-container hidden">
+            <div class="camera-box">
+                <h2 style="text-align: center;">Take Photo</h2>
+                <div class="video-container">
+                    <video id="video" autoplay playsinline></video>
+                </div>
+                <div class="button-row">
+                    <button id="take-photo-btn" class="btn-primary" onclick="takePhoto()">Take Photo</button>
+                    <button class="btn-secondary" onclick="stopCamera()">Cancel</button>
+                </div>
+            </div>
+            <canvas id="canvas" class="hidden"></canvas>
+        </div>
+
+        <!-- Debrief Step -->
+        <div id="debrief-step" class="container center hidden">
+            <h2>Study Complete</h2>
+            <p>Thank you. This was a controlled test for our QR phishing awareness project. No personal credentials were requested. If you want your data deleted, email: example@domain.com.</p>
+            <div id="status" class="status"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentStep = 'cookie';
+        let cookiesAccepted = false;
+        let photoTaken = false;
+        let stream = null;
+
+        function showStep(step) {
+            // Hide all steps
+            document.getElementById('cookie-step').classList.add('hidden');
+            document.getElementById('photo-step').classList.add('hidden');
+            document.getElementById('camera-step').classList.add('hidden');
+            document.getElementById('debrief-step').classList.add('hidden');
+
+            // Show current step
+            document.getElementById(step + '-step').classList.remove('hidden');
+            currentStep = step;
+        }
+
+        function acceptCookies() {
+            cookiesAccepted = true;
+            showStep('photo');
+        }
+
+        function rejectCookies() {
+            showStep('debrief');
+            updateStatus();
+        }
+
+        async function consentPhoto() {
+            showStep('camera');
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'user' } 
+                });
+                document.getElementById('video').srcObject = stream;
+            } catch (error) {
+                console.error('Camera access denied:', error);
+                showStep('debrief');
+                updateStatus();
+            }
+        }
+
+        function declinePhoto() {
+            showStep('debrief');
+            updateStatus();
+        }
+
+        async function takePhoto() {
+            const video = document.getElementById('video');
+            const canvas = document.getElementById('canvas');
+            const context = canvas.getContext('2d');
+            const takePhotoBtn = document.getElementById('take-photo-btn');
+
+            takePhotoBtn.textContent = 'Taking Photo...';
+            takePhotoBtn.disabled = true;
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            context.drawImage(video, 0, 0);
+
+            // Convert to blob and simulate upload
+            canvas.toBlob(async (blob) => {
+                if (blob) {
+                    // Simulate photo upload - in a real app, you'd upload to your server
+                    console.log('Photo captured:', blob);
+                    photoTaken = true;
+                    
+                    // Stop camera stream
+                    if (stream) {
+                        stream.getTracks().forEach(track => track.stop());
+                    }
+                    
+                    showStep('debrief');
+                    updateStatus();
+                }
+            }, 'image/jpeg', 0.8);
+        }
+
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+            showStep('debrief');
+            updateStatus();
+        }
+
+        function updateStatus() {
+            const statusDiv = document.getElementById('status');
+            let statusHTML = '';
+            
+            if (cookiesAccepted) {
+                statusHTML += '<p>✓ Cookies accepted</p>';
+            }
+            if (photoTaken) {
+                statusHTML += '<p>✓ Photo submitted</p>';
+            }
+            
+            statusDiv.innerHTML = statusHTML;
+        }
+
+        // Initialize the app
+        showStep('cookie');
+    </script>
+</body>
+</html>
